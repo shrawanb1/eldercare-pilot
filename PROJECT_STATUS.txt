@@ -1,0 +1,194 @@
+1. SPEC VS. IMPLEMENTATION GAPS
+- GAP FOUND: The visit-logging form (`src/app/visits/new/visit-form.tsx`) is missing the actual `<input type="file" name="photo">` for the photo upload, even though the server action (`src/app/actions/visits.ts`) expects and processes it.
+- No other functional gaps found in the visit-logging form: `visited_at`, vitals inputs (using `type="number"`), `medication_taken` toggle, `needs_follow_up` checkbox, and short/long notes are implemented in `src/app/visits/new/visit-form.tsx` and handled in `src/app/actions/visits.ts`.
+- The family dashboard (`src/app/dashboard/dashboard-content.tsx`) correctly visually distinguishes flagged visits with a text label ("⚠️ Flagged Visit") and shows the flag reason.
+- The UI language toggle (Nepali/English) is implemented via `src/lib/i18n/` dictionaries, and E2E tests indicate the visitor form defaults to Nepali.
+
+2. DATABASE DRIFT
+- The `subscriptions` table in the live database contains a `created_at` column (`timestamp with time zone`) which is not documented in the `SKILL.md` schema. All other tables (`families`, `beneficiaries`, `visitors`, `supervisors`, `visits`) perfectly match the documented schema.
+- The pre-launch cleanup gate query from `data-privacy.md` returned the following counts, confirming test data is still present (expected at this stage):
+  - auth_test: 5
+  - families_test: 2
+  - visitors_test: 2
+  - beneficiaries_test: 2
+  - visits_test: 2
+  - subscriptions_test: 0
+  - supervisors_test: 1
+
+3. TODOS AND MARKERS FOUND IN CODE
+- `d:\prototypes\healthcare webapp\src\lib\i18n\ne.json` Line 12: `"// TODO": "pending clinician review for the 4 vitals fields below",`
+
+4. LOOSE TEST/DEBUG ARTIFACTS STILL IN THE REPO
+- `capture-screenshots.js`
+- `simulate-ui-submissions.js`
+- `test-auth.js`
+- `test-i18n-visitor.js`
+- `test-supervisor-ui.js`
+- `verify-db.js`
+
+5. KNOWN OPEN ITEMS NOT DISCOVERABLE FROM CODE (copy verbatim):
+
+PENDING HUMAN DECISIONS (blocking further clinical/translation work)
+- Red-flag vitals thresholds (systolic >160/<90, diastolic >100/<60,
+  pulse >100/<50, temp >38.0/<35.5C) are placeholders pending review
+  by a clinician (sister, RN-in-training, Australia). Do not trust
+  these numbers with a real person until confirmed or corrected.
+- Nepali translation register (formal vs. natural spoken Nepali) in
+  src/lib/i18n/ne.json needs native-speaker review — see any existing
+  ne-json-review-list.md in production_artifacts/ for the compiled
+  list awaiting review.
+
+LEGAL & COMPLIANCE (not started, no code dependency, book these calls)
+- Confirm with a Nepali corporate/healthcare lawyer that this product's
+  scope (monitoring + escalation) stays on the non-clinical side of the
+  Public Health Service Act's "health institution" licensing boundary.
+- Confirm with a chartered accountant the tax/forex treatment for a
+  registered company receiving foreign-currency subscription income
+  under NRB rules (vs. the simpler individual-freelancer 5% final tax).
+- Check with a Nepali insurance broker what liability coverage is
+  actually available for a home-visit care service.
+- Confirm Care Visitor engagement structure (employee vs. contractor)
+  with a labor-law consultation before hiring past a handful of people.
+
+HIRING & OPERATIONS (not started)
+- Source CMA/ANM/HA candidates via Bharatpur hospital network contact.
+- Verify NHPC registration process for each candidate before interview.
+
+DEFERRED FEATURES (intentional scope decisions, not bugs)
+- Admin screens for creating beneficiaries/visitors: deferred, managed
+  manually via SQL/MCP at pilot scale.
+- Automated SOS/emergency alert flow: deferred, manual phone-tree
+  process for now (visitor calls supervisor directly).
+- Automated recurring subscription billing: deferred, manual invoicing
+  for the pilot's first families.
+- Push notifications: deferred, email/WhatsApp digest is the interim.
+- Nepali/English toggle on the family dashboard: deferred behind the
+  Care Visitor app version, which was the P0 priority.
+- DB-level CHECK constraint/trigger backstop for red-flag thresholds:
+  deliberately deferred — app-layer-only was judged acceptable at
+  pilot scale since a missed flag has lower severity than a data-
+  isolation failure. Revisit once thresholds are clinician-finalized
+  or visitor count grows past pilot scale.
+
+PRE-LAUNCH HARD BLOCKERS (must all be true before any real family is onboarded)
+- Pre-launch cleanup gate query (data-privacy.md) returns all zeros
+  across every table.
+- All temporary test/debug scripts deleted from the repo.
+- Vitals thresholds and Nepali translations both have actual human
+  sign-off, not just placeholders.
+
+6. RLS POLICY AND FUNCTION DRIFT
+
+RLS Policies:
+beneficiaries:
+- Families can insert own beneficiaries (INSERT) - WITH CHECK: (family_id IN ( SELECT get_family_id_for_user() AS get_family_id_for_user))
+- Families can read own beneficiaries (SELECT) - USING: (family_id IN ( SELECT get_family_id_for_user() AS get_family_id_for_user))
+- Families can update own beneficiaries (UPDATE) - USING: (family_id IN ( SELECT get_family_id_for_user() AS get_family_id_for_user))
+- Supervisors can view all beneficiaries (SELECT) - USING: (EXISTS ( SELECT 1 FROM supervisors WHERE (supervisors.auth_user_id = auth.uid())))
+- Visitors can read assigned beneficiaries (SELECT) - USING: (assigned_visitor_id IN ( SELECT get_visitor_id_for_user() AS get_visitor_id_for_user))
+
+families:
+- Families can insert own profile (INSERT) - WITH CHECK: (auth_user_id = auth.uid())
+- Families can read own profile (SELECT) - USING: (auth_user_id = auth.uid())
+- Families can update own profile (UPDATE) - USING: (auth_user_id = auth.uid())
+
+subscriptions:
+- Families can read own subscriptions (SELECT) - USING: (family_id IN ( SELECT families.id FROM families WHERE (families.auth_user_id = auth.uid())))
+
+supervisors:
+- Supervisors can view their own profile (SELECT) - USING: (auth_user_id = auth.uid())
+
+visitors:
+- Families can read assigned visitor (SELECT) - USING: (id IN ( SELECT get_assigned_visitor_ids_for_family() AS get_assigned_visitor_ids_for_family))
+- Visitors can read own profile (SELECT) - USING: (auth_user_id = auth.uid())
+
+visits:
+- Families can read visits for own beneficiaries (SELECT) - USING: (beneficiary_id IN ( SELECT b.id FROM beneficiaries b WHERE (b.family_id IN ( SELECT get_family_id_for_user() AS get_family_id_for_user))))
+- Supervisors can view all visits (SELECT) - USING: (EXISTS ( SELECT 1 FROM supervisors WHERE (supervisors.auth_user_id = auth.uid())))
+- Visitors can insert their own visits (INSERT) - WITH CHECK: ((visitor_id IN ( SELECT get_visitor_id_for_user() AS get_visitor_id_for_user)) AND (beneficiary_id IN ( SELECT get_beneficiary_ids_for_visitor() AS get_beneficiary_ids_for_visitor)))
+- Visitors can read their own visits (SELECT) - USING: (visitor_id IN ( SELECT get_visitor_id_for_user() AS get_visitor_id_for_user))
+- Visitors can update their own visits (UPDATE) - USING: ((visitor_id IN ( SELECT get_visitor_id_for_user() AS get_visitor_id_for_user)) AND (beneficiary_id IN ( SELECT get_beneficiary_ids_for_visitor() AS get_beneficiary_ids_for_visitor)))
+
+Helper Functions:
+get_assigned_visitor_ids_for_family:
+CREATE OR REPLACE FUNCTION public.get_assigned_visitor_ids_for_family()
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  SELECT b.assigned_visitor_id
+  FROM beneficiaries b
+  JOIN families f ON b.family_id = f.id
+  WHERE f.auth_user_id = auth.uid()
+    AND b.assigned_visitor_id IS NOT NULL;
+$function$
+
+get_beneficiary_ids_for_visitor:
+CREATE OR REPLACE FUNCTION public.get_beneficiary_ids_for_visitor()
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  SELECT b.id
+  FROM beneficiaries b
+  JOIN visitors v ON b.assigned_visitor_id = v.id
+  WHERE v.auth_user_id = auth.uid();
+$function$
+
+get_family_id_for_user:
+CREATE OR REPLACE FUNCTION public.get_family_id_for_user()
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  SELECT id FROM families WHERE auth_user_id = auth.uid();
+$function$
+
+get_visitor_id_for_user:
+CREATE OR REPLACE FUNCTION public.get_visitor_id_for_user()
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  SELECT id FROM visitors WHERE auth_user_id = auth.uid();
+$function$
+
+resolve_visit_flag:
+CREATE OR REPLACE FUNCTION public.resolve_visit_flag(visit_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+    v_supervisor_id UUID;
+BEGIN
+    -- Verify the caller is a supervisor and get their supervisor ID
+    SELECT id INTO v_supervisor_id
+    FROM public.supervisors
+    WHERE auth_user_id = auth.uid();
+
+    IF v_supervisor_id IS NULL THEN
+        RAISE EXCEPTION 'Not authorized. Caller is not a supervisor.';
+    END IF;
+
+    -- Update the specific visit's resolution columns
+    UPDATE public.visits
+    SET 
+        is_resolved = true,
+        resolved_at = now(),
+        resolved_by = v_supervisor_id
+    WHERE 
+        id = visit_id 
+        AND is_flagged = true
+        AND is_resolved = false;
+        
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Visit not found, not flagged, or already resolved.';
+    END IF;
+END;
+$function$
