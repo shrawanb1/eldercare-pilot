@@ -68,6 +68,11 @@ read it before writing any schema or query code.
 - New logic in `lib/` gets a corresponding test file
 - Before marking any P0 feature "done," manually verify the RLS policy
   actually blocks a cross-family query — do not assume it works
+- Before marking ANY change "done," run `npm run build` successfully —
+  not just `npm run dev`. Production type-checking is stricter and
+  catches real bugs (e.g. unguarded arithmetic on a nullable field)
+  that dev mode can miss if the tested data happens not to exercise the
+  null case. A change that only ran under `npm run dev` is not verified.
 
 ## Git workflow
 - Two branches: `main` (stable) and `preview` (integration/testing).
@@ -90,7 +95,7 @@ read it before writing any schema or query code.
 - If a request is ambiguous about a health-data or money-handling detail,
   stop and ask rather than guessing.
 
-
+  
 <!-- BEGIN:nextjs-agent-rules -->
 # This is NOT the Next.js you know
 

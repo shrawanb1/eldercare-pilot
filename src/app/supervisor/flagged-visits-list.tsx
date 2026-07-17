@@ -54,7 +54,7 @@ export default function FlaggedVisitsList({ visits }: { visits: any[] }) {
               <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:gap-4 text-sm mt-3">
                 <div><strong>BP:</strong> {visit.blood_pressure_systolic}/{visit.blood_pressure_diastolic}</div>
                 <div><strong>Pulse:</strong> {visit.pulse_bpm}</div>
-                <div><strong>Temp:</strong> {(visit.temperature_celsius * 9/5 + 32).toFixed(1)}°F</div>
+                <div><strong>Temp:</strong> {visit.temperature_celsius !== null ? `${(visit.temperature_celsius * 9/5 + 32).toFixed(1)}°F` : 'Not recorded'}</div>
                 <div><strong>Meds:</strong> {visit.medication_taken ? 'Yes' : 'No'}</div>
               </div>
             </div>

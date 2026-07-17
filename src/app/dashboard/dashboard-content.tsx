@@ -97,7 +97,11 @@ export default function DashboardContent({
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1 break-words">Temp</span>
-                    <span className="font-medium">{(visit.temperature_celsius * 9/5 + 32).toFixed(1)}°F</span>
+                    <span className="font-medium">
+                      {visit.temperature_celsius !== null 
+                        ? `${(visit.temperature_celsius * 9/5 + 32).toFixed(1)}°F` 
+                        : 'Not recorded'}
+                    </span>
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1 break-words">Medication</span>
